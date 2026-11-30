@@ -5835,8 +5835,8 @@ Requires the =fonts-symbola= Debian package
         browse-url-generic-program "open"
         browse-url-generic-args '("-a" "Firefox"))
   ;; SMTP passwords from KeePassXC instead of ~/.authinfo.gpg
-  ;; (from ~/dotfiles_macos, package "mail")
-  (let ((f "~/.config/emacs-macos/mail-keepassxc.el"))
+  ;; (symlinked from ~/dotfiles, package "emacs-macos")
+  (let ((f "~/.emacs.d/mail-keepassxc.el"))
     (when (file-exists-p f) (load f))))
 #+END_SRC
 * Presentation / Beamer

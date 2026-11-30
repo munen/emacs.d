@@ -37,3 +37,4 @@ games
 /codeium/
 /org-persist/
 /forge-database-*.sqlite
+/mail-keepassxc.el
