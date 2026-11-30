@@ -5821,7 +5821,9 @@ Requires the =fonts-symbola= Debian package
 
 #+BEGIN_SRC emacs-lisp
 (when (eq system-type 'darwin)
-  (set-frame-font "Menlo 14")
+  ; Font via default-frame-alist (not set-frame-font): in a daemon there is no
+  ; GUI frame at init, and frames from emacsclient -c only read this alist.
+  (add-to-list 'default-frame-alist '(font . "Menlo-14"))
   ; No title bar / traffic lights, but keep the native rounded corners
   ; (undecorated-round comes from emacs-plus' round-undecorated-frame patch).
   ; default-frame-alist also covers frames created by emacsclient -c.
