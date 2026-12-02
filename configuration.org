@@ -4979,6 +4979,103 @@ org-mime can be used to send HTML email using Org-mode HTML export.
   (add-hook 'mu4e-compose-mode-hook #'ok/mu4e-strip-agent-draft-headers)
 #+end_src
 
+Drafts saved by Apple Mail need more than dropping headers. Even in
+plain-text mode Apple Mail stores a draft as =multipart/alternative=
+with an /empty/ =text/plain= part and the real text only in a
+quoted-printable (sometimes base64) =text/html= part. Since mu4e opens
+a draft as the raw file, continuing such a draft in Emacs shows MIME
+boundaries and encoded HTML. This hook turns it back into a plain
+draft: it decodes the HTML part, renders =<br>= and the ends of block
+elements as line breaks, drops all other markup and the MIME headers.
+It only acts when the plain part is empty, so drafts with real plain
+text (including org-mime drafts) stay untouched. The order relative to
+=ok/mu4e-strip-stale-mime-headers= does not matter: that hook only
+touches =text/plain= drafts.
+
+#+begin_src emacs-lisp
+  (defun ok/mu4e-html-to-plain-text (html)
+    "Return HTML as plain text: line breaks for <br> and block ends."
+    (let ((dom (with-temp-buffer
+                 (insert html)
+                 (libxml-parse-html-region (point-min) (point-max)))))
+      (with-temp-buffer
+        (cl-labels
+            ((walk (node)
+               (cond
+                ((stringp node) (insert node))
+                ((memq (car-safe node) '(head script style)))
+                ((eq (car-safe node) 'br) (insert "\n"))
+                ((consp node)
+                 (mapc #'walk (cddr node))
+                 (when (memq (car node) '(div p li tr h1 h2 h3 h4 h5 h6
+                                              blockquote pre ul ol table))
+                   (insert "\n"))))))
+          (walk dom))
+        (let ((text (buffer-string)))
+          (setq text (replace-regexp-in-string "\u00a0" " " text))
+          (setq text (replace-regexp-in-string "[ \t]+$" "" text))
+          (setq text (replace-regexp-in-string "\n\\{3,\\}" "\n\n" text))
+          (string-trim text)))))
+
+  (defun ok/mu4e-apple-mail-draft-to-plain-text ()
+    "Turn an Apple Mail draft with an empty text/plain part into plain text.
+  Acts only when editing a multipart/alternative draft whose
+  text/plain part is empty and that has a text/html part."
+    (when (and (eq mu4e-compose-type 'edit) (libxml-available-p))
+      (require 'mm-decode)
+      (let* ((modified (buffer-modified-p))
+             (type (save-restriction
+                     (message-narrow-to-headers)
+                     (message-fetch-field "Content-Type")))
+             (body-start (save-excursion
+                           (goto-char (point-min))
+                           (when (re-search-forward
+                                  (concat "^" (regexp-quote mail-header-separator)
+                                          "\n")
+                                  nil t)
+                             (point))))
+             (handle (and type body-start
+                          (string-match-p "\\`[ \t\n]*multipart/alternative"
+                                          type)
+                          (let ((body (buffer-substring-no-properties
+                                       body-start (point-max))))
+                            (with-temp-buffer
+                              (insert "Content-Type: " type "\n\n" body)
+                              (mm-dissect-buffer t t)))))
+             (parts (and (consp handle) (stringp (car handle))
+                         (cdr handle)))
+             (part-text
+              (lambda (mime-type)
+                (let ((h (seq-find (lambda (h)
+                                     (and (bufferp (car-safe h))
+                                          (equal (mm-handle-media-type h)
+                                                 mime-type)))
+                                   parts)))
+                  (when h
+                    (let ((charset (mail-content-type-get
+                                    (mm-handle-type h) 'charset)))
+                      (decode-coding-string
+                       (mm-get-part h)
+                       (or (and charset (mm-charset-to-coding-system charset))
+                           'utf-8)))))))
+             (plain (funcall part-text "text/plain"))
+             (html (funcall part-text "text/html")))
+        (unwind-protect
+            (when (and html (or (null plain) (string-blank-p plain)))
+              (save-excursion
+                (delete-region body-start (point-max))
+                (goto-char body-start)
+                (insert (ok/mu4e-html-to-plain-text html) "\n"))
+              (save-restriction
+                (message-narrow-to-headers)
+                (message-remove-header "Content-Type")
+                (message-remove-header "Content-Transfer-Encoding")
+                (message-remove-header "Mime-Version"))
+              (set-buffer-modified-p modified))
+          (when handle (mm-destroy-parts handle))))))
+  (add-hook 'mu4e-compose-mode-hook #'ok/mu4e-apple-mail-draft-to-plain-text)
+#+end_src
+
 Usage:
 
 - Run =M-x org-mime-htmlize= from within a mail composition buffer to
