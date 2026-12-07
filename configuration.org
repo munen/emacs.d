@@ -5314,7 +5314,7 @@ all local folders, instead. This is something I do often.
 Projectile completion (Default is =ido=)
 
 #+BEGIN_SRC emacs-lisp
-  (setq projectile-completion-system 'ivy)
+  (setq projectile-completion-system #'ivy-completing-read)
 #+END_SRC
 
 Mu4e "folder" and "from" completion (Default is =ido=)
