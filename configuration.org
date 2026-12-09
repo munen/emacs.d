@@ -449,6 +449,18 @@ buffer's text.
  (add-hook 'visual-line-mode-hook #'adaptive-wrap-prefix-mode)
  #+end_src
 
+*** =writeroom-mode=
+ https://github.com/joostkremers/writeroom-mode
+
+Use =writeroom-mode= only to center the text of a buffer. Do not go
+fullscreen, maximize the window or change any other frame-level
+settings.
+
+#+BEGIN_SRC emacs-lisp
+  (setq writeroom-global-effects nil
+        writeroom-maximize-window nil)
+#+END_SRC
+
 ** Enable Narrow To Region
 
 Enable narrow-to-region (=C-x n n= / =C-x n w=). This is disabled by
